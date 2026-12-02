@@ -48,8 +48,12 @@ def find_qmllint():
 
 def current_entries(qmllint):
     # qmllint exits non-zero when it has warnings; the report is still on stdout.
-    out = subprocess.run([qmllint, "--json", "-", *files], cwd=root, capture_output=True, text=True).stdout
-    report = json.loads(out)
+    run = subprocess.run([qmllint, "--json", "-", *files], cwd=root, capture_output=True, text=True)
+    try:
+        report = json.loads(run.stdout)
+    except ValueError:
+        print(f"qmllint: {qmllint} gave no report (exit {run.returncode}):\n{run.stderr.strip()}", file=sys.stderr)
+        sys.exit(2)
     entries = set()
     for f in report["files"]:
         name = pathlib.Path(f["filename"]).name
@@ -64,6 +68,10 @@ def current_entries(qmllint):
             entries.add("\t".join([name, wid, re.sub(r"\s+", " ", detail)]))
     return sorted(entries)
 
+
+if not files:
+    print(f"qmllint: no *.qml files at {root}; run it in a plugin's folder, or name the app with DEVKIT_APP_ROOT", file=sys.stderr)
+    sys.exit(2)
 
 qmllint = find_qmllint()
 if not qmllint:
