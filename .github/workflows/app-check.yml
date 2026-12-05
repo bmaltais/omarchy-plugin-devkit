@@ -4,7 +4,7 @@ name: App check
 #
 #   jobs:
 #     check:
-#       uses: bmaltais/omarchy-plugin-devkit/.github/workflows/app-check.yml@v0.4.0
+#       uses: bmaltais/omarchy-plugin-devkit/.github/workflows/app-check.yml@v0.4.1
 #       with: { node: true }
 #
 # It checks out the app with its submodules and runs scripts/devkit/bin/check: shell scripts, the devkit's rules, and the app's own steps
@@ -26,6 +26,11 @@ jobs:
     container: archlinux:latest
     steps:
       - run: pacman -Syu --noconfirm git shellcheck jq perl python qt6-declarative quickshell ${{ inputs.node && 'nodejs npm' || '' }}
+      # Arch's quickshell was built with Qt 6.12.0, which wrote no `export` line in a qmldir. Since 6.12.1 qmllint refuses a module that has
+      # neither that line nor types of its own ("Failed to import Quickshell.Hyprland"; Quickshell.I3 too). This adds the line Omarchy's own
+      # build, made with 6.12.1, has. It changes nothing once Arch rebuilds quickshell, and can then be removed.
+      - run: |
+          find /usr/lib/qt6/qml/Quickshell -name qmldir -exec sh -c 'for f; do grep -q "^export " "$f" || sed -i "/^module /a export 0.1" "$f"; done' sh {} +
       - uses: actions/checkout@v4
         with:
           submodules: true

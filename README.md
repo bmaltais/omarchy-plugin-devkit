@@ -12,7 +12,7 @@ Test and record an [Omarchy](https://omarchy.org) shell plugin, or a standalone 
 - **`pre-commit`**: the git hook: refuse a commit on `main`, run `check`. `bin/pre-commit --install` writes `.githooks/pre-commit` and points git at it.
 - **`try-setting`**: try a setting on your real shell, run a command, put your `shell.json` back.
 - **`spare`**, **`hypr-events`**, **`release-branch`**: a throwaway window to test Hyprland calls on; a timestamped log of focus and window events; the open `release/<version>` branch.
-- **`.github/workflows/app-check.yml`**: a reusable GitHub workflow that runs `check` for an app (`uses: …/app-check.yml@v0.4.0`).
+- **`.github/workflows/app-check.yml`**: a reusable GitHub workflow that runs `check` for an app (`uses: …/app-check.yml@v0.4.1`).
 - **`lint`**: project rules for the scripts that drive it, each one a mistake that cost a session.
 
 It came out of three Omarchy plugins ([StartBar](https://github.com/bmaltais/StartBar), [StartDrive](https://github.com/bmaltais/StartDrive), [StartAppImage](https://github.com/bmaltais/StartAppImage)), which each had a copy and were tired of restarting their own shell, taking over their own pointer and filming a screen that had their windows on it.
@@ -90,5 +90,7 @@ One session at a time, one monitor, Hyprland only (a different Hyprland Lua API 
 0.3.1: tests can never touch real input (a tripwire on `PATH`, a `ydotoold` count, `bin/pointer` refuses under `DEVKIT_NO_REAL_INPUT=1`); the session window is floated with `action = "on"` (`"set"` toggled and tiled it: the 819x492 bug), `dev up` fails unless the window and the nested monitor have the asked size, and `bin/lint` flags `action = "set"`; fewer cursor warps (a silent move, no focus hand-back, no view window unless `DEV_WATCH=1`); `vptr` and `wtype` refuse a socket that is not a nested compositor's; the docs no longer claim a host window is event-free.
 
 0.4.0: the headless backend: an app (`DEVKIT_APP_CMD`) runs by default in a headless sway (`DEVKIT_BACKEND=headless`) with no window, monitor, focus or seat on your desktop, in a private runtime folder, in software GL for Qt; `dev` (status, shot, click, move, scroll, type, key, errors, reload, down) and `tour` work against it, with the guard, the sandbox and the ledger as before; `dev selfcheck` watches your Hyprland read-only while a session runs and fails on any window, monitor, focus or workspace event. A plugin keeps the nested Hyprland (`DEVKIT_BACKEND=hyprland`, the only choice for it).
+
+0.4.1: `app-check` passes again with Qt 6.12.1: it adds the `export` line that Arch's quickshell, built with Qt 6.12.0, lacks in its `qmldir` files, without which `qmllint` could not import `Quickshell.Hyprland` or `Quickshell.I3`.
 
 MIT licensed.
