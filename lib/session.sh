@@ -69,13 +69,18 @@ app_command_path() {
   if [[ $c == */* ]]; then p=$c; [[ $p == /* ]] || p=$REPO/$p; [[ -f $p && -x $p ]] || return 1; echo "$p"
   else p=$(command -v "$c") && [[ -x $p ]] && echo "$p"; fi
 }
-# Is a window of the app mapped in the session? DEVKIT_APP_CLASS and DEVKIT_APP_TITLE are regular expressions, on the window's class (or
-# initial class) and title; both empty means any mapped window.
-app_window_up() {
-  if devkit_headless; then headless_window_up; return; fi
-  env HYPRLAND_INSTANCE_SIGNATURE="${NSIG:-}" hyprctl clients -j 2>/dev/null | jq -e --arg c "${DEVKIT_APP_CLASS:-}" --arg t "${DEVKIT_APP_TITLE:-}" \
-    'any(.[]; .mapped and ((.class | test($c)) or (.initialClass | test($c))) and (.title | test($t)))' >/dev/null 2>&1
+# app_window_origin [TITLE]: "X Y", where the app's window sits on the session's screen: the first mapped window whose class (or initial
+# class) matches DEVKIT_APP_CLASS and whose title matches TITLE (default DEVKIT_APP_TITLE); regular expressions, empty matches any. Fails
+# when there is none. A point an app reports inside its own window (Qt's mapToScene) plus this is the pixel `dev click` takes: a window
+# that does not fill the screen (a fixed-size one the compositor floats and centres) is not at 0,0.
+app_window_origin() {
+  local t=${1-${DEVKIT_APP_TITLE:-}}
+  if devkit_headless; then headless_window_origin "$t"; return; fi
+  env HYPRLAND_INSTANCE_SIGNATURE="${NSIG:-}" hyprctl clients -j 2>/dev/null | jq -er --arg c "${DEVKIT_APP_CLASS:-}" --arg t "$t" \
+    'first(.[] | select(.mapped and ((.class | test($c)) or (.initialClass | test($c))) and (.title | test($t)))) | "\(.at[0]) \(.at[1])"' 2>/dev/null
 }
+# Is a window of the app mapped in the session?
+app_window_up() { app_window_origin >/dev/null; }
 # The processes of the app (its launcher and the app itself), found by the NEST_APP=1 they carry.
 app_procs() { procs_with "NEST_APP=1"; }
 app_alive() { [[ -n $(app_procs) && ! -s $NEST/app.exit ]]; }
@@ -455,7 +460,7 @@ nested_view_close() { local p; for p in $(procs_with "NEST_VIEW=1"); do kill "$p
 nested_wait_ready() {
   local i
   if devkit_headless; then
-    for i in $(seq 1 60); do headless_window_up && break; [[ -s $NEST/app.exit ]] && break; sleep 0.5; done
+    for i in $(seq 1 60); do app_window_up && break; [[ -s $NEST/app.exit ]] && break; sleep 0.5; done
     echo "tour: headless session $NSWAY on $NWD, $NMON ${NW}x${NH}" >&2
     return 0
   fi

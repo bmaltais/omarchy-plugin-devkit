@@ -120,19 +120,26 @@ check "client: runs with the session's socket and runtime dir, without your comp
 check "client: a socket outside the private dir is refused" bash -c "$(declare -f headless_client headless_rt); NEST='$NEST'; NWD=/run/user/1000/wayland-1; NSWAY=x; ! headless_client true 2>/dev/null"
 check "client: no socket is refused" bash -c "$(declare -f headless_client headless_rt); NEST='$NEST'; NWD=''; ! headless_client true 2>/dev/null"
 
-# --- the app's window
+# --- the app's window, and where it is: a tiled main window at 0,0, a fixed-size one sway floats and centres, a bordered one of another app
 cat >"$WORK/tree.json" <<'JSON'
 {"type":"root","nodes":[{"type":"output","name":"HEADLESS-1","nodes":[{"type":"workspace","name":"1","nodes":[
- {"type":"con","pid":777,"app_id":"fugue","name":"Fugue - demo","nodes":[],"floating_nodes":[]}],"floating_nodes":[
- {"type":"floating_con","pid":778,"app_id":null,"window_properties":{"class":"Other"},"name":"x","nodes":[],"floating_nodes":[]}]}]}]}
+ {"type":"con","pid":777,"app_id":"fugue","name":"Fugue - demo","rect":{"x":0,"y":0},"window_rect":{"x":0,"y":0},"nodes":[],"floating_nodes":[]}],"floating_nodes":[
+ {"type":"floating_con","pid":777,"app_id":"fugue","name":"PhotoCraft","rect":{"x":495,"y":100},"window_rect":{"x":0,"y":0},"nodes":[],"floating_nodes":[]},
+ {"type":"floating_con","pid":778,"app_id":null,"window_properties":{"class":"Other"},"name":"x","rect":{"x":10,"y":20},"window_rect":{"x":1,"y":2},"nodes":[],"floating_nodes":[]}]}]}]}
 JSON
-win() { ( DEVKIT_APP_CLASS=$1; DEVKIT_APP_TITLE=$2; headless_window_up ); }
+win() { ( DEVKIT_APP_CLASS=$1; DEVKIT_APP_TITLE=$2; app_window_up ); }
+not() { ! "$@"; }
+origin_is() { [[ $(DEVKIT_APP_CLASS=$1; app_window_origin "$2") == "$3" ]]; }
 check "window: no class or title matches any window" win "" ""
 check "window: the app id matches" win '^fugue$' ""
 check "window: the X11 class of a floating one matches" win '^Other$' ""
 check "window: the title matches" win "" "demo"
-check "window: the wrong class is not up" bash -c "$(declare -f headless_window_up headless_msg win); PATH='$stubs':\$PATH; NSWAY=x; STUB_TREE='$STUB_TREE'; STUB_LOG='$STUB_LOG'; ! win '^nothere\$' ''"
-check "window: the workspace and output are not windows" bash -c "$(declare -f headless_windows headless_msg); PATH='$stubs':\$PATH; NSWAY=x; STUB_TREE='$STUB_TREE'; STUB_LOG='$STUB_LOG'; [[ \$(headless_windows | wc -l) == 2 ]]"
+check "window: the wrong class is not up" not win '^nothere$' ''
+check "window: the workspace and output are not windows" test "$(headless_windows | wc -l)" = 3
+check "origin: the first matching window, tiled at 0,0" origin_is '^fugue$' '' "0 0"
+check "origin: a floating window centred by sway is not at 0,0" origin_is '^fugue$' '^PhotoCraft$' "495 100"
+check "origin: a border's offset is added (the content's top-left)" origin_is '^Other$' '' "11 22"
+check "origin: no window with that title fails" not app_window_origin '^nothere$'
 
 # --- the launcher: software GL for a Qt app on the pixman renderer
 mkdir -p "$NEST" "$NEST_HOME" "$NEST_BIN"
