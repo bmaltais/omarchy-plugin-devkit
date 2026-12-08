@@ -127,13 +127,14 @@ headless_verify_size() {
   return 1
 }
 
-# Is a window of the app mapped? Same meaning as the hyprland backend's: DEVKIT_APP_CLASS and DEVKIT_APP_TITLE are regular expressions on the
-# window's app id (or X11 class) and its title; both empty means any window.
-headless_window_up() {
-  headless_msg -t get_tree -r 2>/dev/null | jq -e --arg c "${DEVKIT_APP_CLASS:-}" --arg t "${DEVKIT_APP_TITLE:-}" \
-    '[recurse(.nodes[]?, .floating_nodes[]?) | select((.pid // 0) > 0)
+# headless_window_origin TITLE: "X Y" of the first window whose app id (or X11 class) matches DEVKIT_APP_CLASS and whose title matches TITLE
+# (regular expressions; empty matches any), the top-left of its content on the session's one output. Fails when there is none.
+headless_window_origin() {
+  headless_msg -t get_tree -r 2>/dev/null | jq -er --arg c "${DEVKIT_APP_CLASS:-}" --arg t "$1" \
+    'first(recurse(.nodes[]?, .floating_nodes[]?) | select((.pid // 0) > 0)
       | select(((.app_id // "") | test($c)) or ((.window_properties.class // "") | test($c)))
-      | select((.name // "") | test($t))] | length > 0' >/dev/null 2>&1
+      | select((.name // "") | test($t)))
+     | "\(.rect.x + (.window_rect.x // 0)) \(.rect.y + (.window_rect.y // 0))"' 2>/dev/null
 }
 headless_windows() {
   headless_msg -t get_tree -r | jq -r '[recurse(.nodes[]?, .floating_nodes[]?) | select((.pid // 0) > 0)][] | "\(.app_id // .window_properties.class // "")\t\(.name // "")"'
