@@ -228,6 +228,7 @@ cmd_down() {
   nested_far_down
   ledger_release   # whatever the steps above missed
   rm -rf "$DEV"
+  ! devkit_headless || rmdir "$LEDGER_DIR" 2>/dev/null || true   # the session's own ledger folder, once empty
   echo "dev down: session ended"
 }
 
