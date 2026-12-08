@@ -151,10 +151,11 @@ check "stop: the private runtime dir is removed" test ! -e "$NEST/rt"
 
 # --- the ledger's sway entry kills a sway, and only a sway
 mkdir -p "$WORK/fake"
-# Copies of bash, not of sleep: a multicall coreutils (uutils, as on newer Ubuntu runners) refuses to run under another name.
+# Copies of bash, not of sleep: a multicall coreutils (uutils, as on newer Ubuntu runners) refuses to run under another name. The
+# trailing ':' keeps bash from exec'ing sleep, which would rename the process.
 cp "$(command -v bash)" "$WORK/fake/sway"; cp "$(command -v bash)" "$WORK/fake/notsway"
-"$WORK/fake/sway" -c 'sleep 60' & swpid=$!
-"$WORK/fake/notsway" -c 'sleep 60' & otherpid=$!
+"$WORK/fake/sway" -c 'sleep 60; :' & swpid=$!
+"$WORK/fake/notsway" -c 'sleep 60; :' & otherpid=$!
 LEDGER=""; ledger_start none
 ledger_add sway "$swpid"; ledger_add sway "$otherpid"; ledger_add sway "not-a-pid"
 ledger_release
