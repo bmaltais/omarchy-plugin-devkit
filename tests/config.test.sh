@@ -32,4 +32,13 @@ CONF
 ( DEVKIT_APP_ROOT=$app; devkit_load_config && [[ $DEVKIT_NAME == mine && $TOUR_TITLE == "My App" && $TOUR_PLUGIN_WIDGET == 0 && $TOUR_PLUGIN_ENTRY == '{"a":1}' ]] \
     && [[ ${DEVKIT_LAYERS[0]} == omarchy-mine && ${DEVKIT_GUARD_EXTRA[0]} == mine-shutdown ]] && declare -F devkit_window_up >/dev/null ) 2>/dev/null
 check "a conf's own values and hooks are loaded" test $? -eq 0
+
+# The dev session's key: one per checkout, or DEV_SESSION; the conf sees it.
+other=$WORK/Other; mkdir -p "$other"
+printf 'TOUR_PLUGIN_ID=io.example.my\nSEEN=$DEVKIT_SESSION\n' | tee "$app/devkit.conf" >"$other/devkit.conf"
+key() { ( DEVKIT_APP_ROOT=$1; devkit_load_config >/dev/null 2>&1 && [[ $SEEN == "$DEVKIT_SESSION" ]] && echo "$DEVKIT_SESSION" ); }
+check "the session key is the same for one checkout" test "$(key "$app")" = "$(key "$app")"
+check "two checkouts get two session keys" bash -c '[[ -n $1 && -n $2 && $1 != "$2" ]]' _ "$(key "$app")" "$(key "$other")"
+check "DEV_SESSION names the session" test "$(DEV_SESSION=one key "$app")" = one
+check "a DEV_SESSION that is not a plain name is refused" bash -c "! (DEV_SESSION='../x'; DEVKIT_APP_ROOT='$app'; source '$KIT/lib/config.sh'; devkit_load_config) 2>/dev/null"
 finish

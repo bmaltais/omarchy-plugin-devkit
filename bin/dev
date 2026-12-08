@@ -34,6 +34,11 @@
 # about a far monitor, a window of the session and the cursor warp describes DEVKIT_BACKEND=hyprland (the only backend of a plugin, which needs
 # the Omarchy shell). The view window (`watch`) is a window on your desktop, so it is for the hyprland backend only.
 #
+# Several at once (headless). Each checkout has its own session: two worktrees can each run `dev up` and drive their own app, sandbox
+# home and sockets, and every command acts on the session of the checkout it is run in. DEV_SESSION=NAME (letters, digits, . _ -) picks
+# another one, for two sessions from one checkout; every command of that session needs the same DEV_SESSION. The hyprland backend has one
+# session per machine.
+#
 # The app adds commands of its own in its devkit.conf (a function dev_cmd_NAME, see docs/configuration.md), listed under its own
 # usage text: `dev --help`.
 #
@@ -71,7 +76,14 @@ SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/dev
 # shellcheck source=../lib/config.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/config.sh"
 devkit_load_config || exit 1
+# The session's folder. Headless: one per checkout or DEV_SESSION (DEVKIT_SESSION, lib/config.sh), with a ledger of its own, so a second
+# checkout's `dev up` or `dev down` never finds, restarts or reaps another's session. Hyprland: one per machine, as its far monitor and
+# its Wayland socket in your runtime folder are your compositor's, which two sessions would fight over.
 DEV=${XDG_RUNTIME_DIR:-/run/user/$UID}/$DEVKIT_NAME-dev
+if devkit_headless; then
+  DEV=$DEV-$DEVKIT_SESSION
+  LEDGER_DIR=${LEDGER_DIR:-$DEV.ledger}
+fi
 STATE=$DEV/state
 TTL=${DEV_TTL:-1800}
 FAR_MON=DEVTEST
@@ -178,9 +190,9 @@ cmd_up() {
   # Ends the session when its close file appears, or after DEV_TTL seconds: it must not be left running. It belongs to this session
   # alone: once the state file is gone (dev down) or names another session, it ends at once, so it neither lingers for the TTL nor
   # ends a later session at the old one's deadline.
-  setsid -f env DEV_WATCHER=1 DEVKIT_APP_ROOT="$REPO" bash -c 'for ((i = 0; i < $3 * 2; i++)); do [[ -s $1 ]] && break; grep -qx "NSIG=$5" "$4" 2>/dev/null || exit 0; sleep 0.5; done; exec "$2" down >/dev/null 2>&1' _ "$DEV/close" "$SELF" "$TTL" "$STATE" "$(printf %q "$NSIG")" >/dev/null 2>&1 </dev/null
+  setsid -f env DEV_WATCHER=1 DEVKIT_APP_ROOT="$REPO" DEV_SESSION="$DEVKIT_SESSION" bash -c 'for ((i = 0; i < $3 * 2; i++)); do [[ -s $1 ]] && break; grep -qx "NSIG=$5" "$4" 2>/dev/null || exit 0; sleep 0.5; done; exec "$2" down >/dev/null 2>&1' _ "$DEV/close" "$SELF" "$TTL" "$STATE" "$(printf %q "$NSIG")" >/dev/null 2>&1 </dev/null
   if devkit_headless; then
-    echo "dev up: headless session ${NW}x${NH} ($NMON: no window, monitor or seat of yours; look with dev shot), closes in ${TTL}s; app errors so far: $(plugin_errors | wc -l)"
+    echo "dev up: headless session $DEVKIT_SESSION ${NW}x${NH} in $DEV ($NMON: no window, monitor or seat of yours; look with dev shot), closes in ${TTL}s; app errors so far: $(plugin_errors | wc -l)"
   elif [[ ${DEV_WINDOW:-0} == 1 ]]; then
     echo "dev up: session $NWD ${NW}x${NH}, its window on your screen (your mouse and keyboard cannot touch it; the pointer hides over it), closes in ${TTL}s; $( ((APP)) && echo app || echo plugin) errors so far: $(plugin_errors | wc -l)"
     return 0
@@ -220,11 +232,11 @@ cmd_down() {
 }
 
 cmd_status() {
-  [[ -s $STATE ]] || { echo "dev status: down"; return 1; }
+  [[ -s $STATE ]] || { echo "dev status: down$(devkit_headless && echo " (session $DEVKIT_SESSION)")"; return 1; }
   source "$STATE"
   nested_alive || { echo "dev status: the session is gone (dev up)"; return 1; }
   if ((APP)); then
-    echo "dev status: up $(devkit_headless && echo "headless ${NW}x${NH} $NMON" || echo "$NWD ${NW}x${NH} out-of-reach"), app $(app_alive && echo running || echo "EXITED ($(cat "$NEST/app.exit" 2>/dev/null || echo unknown))"), window $(overlay_up && echo open || echo closed), app errors $(plugin_errors | wc -l), guard refused $(wc -l <"$NEST/guard.log" 2>/dev/null || echo 0)"
+    echo "dev status: up $(devkit_headless && echo "headless $DEVKIT_SESSION ${NW}x${NH} $NMON in $DEV" || echo "$NWD ${NW}x${NH} out-of-reach"), app $(app_alive && echo running || echo "EXITED ($(cat "$NEST/app.exit" 2>/dev/null || echo unknown))"), window $(overlay_up && echo open || echo closed), app errors $(plugin_errors | wc -l), guard refused $(wc -l <"$NEST/guard.log" 2>/dev/null || echo 0)"
     return 0
   fi
   echo "dev status: up $NWD ${NW}x${NH} out-of-reach, shell $(shell_up && echo answering || echo NOT-ANSWERING), window $(overlay_up && echo open || echo closed), plugin errors $(plugin_errors | wc -l), guard refused $(wc -l <"$NEST/guard.log" 2>/dev/null || echo 0)"

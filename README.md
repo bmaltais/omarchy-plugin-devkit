@@ -77,7 +77,7 @@ Hyprland (the 0.56 Lua API: `hl.dsp.*`, `hl.monitor`, `hl.device`) on Omarchy, r
 
 ## Limits
 
-One session at a time, one monitor, Hyprland only (a different Hyprland Lua API will need changes in `lib/session.sh`), and an Omarchy shell is assumed in plugin mode (`omarchy-shell`, its config layout); app mode needs none.
+One session at a time on the hyprland backend (the headless one has one per checkout, or per `DEV_SESSION`), one monitor, Hyprland only (a different Hyprland Lua API will need changes in `lib/session.sh`), and an Omarchy shell is assumed in plugin mode (`omarchy-shell`, its config layout); app mode needs none.
 
 ## Status
 

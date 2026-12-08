@@ -17,7 +17,7 @@ DEVKIT_LAYERS=(omarchy-myplugin)
 | Variable | Meaning | Default |
 |---|---|---|
 | `TOUR_PLUGIN_ID` | **Required** (unless `DEVKIT_APP_CMD` is set: [Standalone app](#standalone-app)). The plugin's id (its `manifest.json` `id`). The checkout is linked into the session's plugins folder under it | |
-| `DEVKIT_NAME` | A short lower-case name: the session's state folder (`$XDG_RUNTIME_DIR/NAME-dev`) and its view window (`NAME-test-viewer`, "NAME test session") | the checkout's folder name |
+| `DEVKIT_NAME` | A short lower-case name: the session's state folder (`$XDG_RUNTIME_DIR/NAME-dev`, and on the headless backend `NAME-dev-KEY`, KEY one per checkout or `DEV_SESSION`) and its view window (`NAME-test-viewer`, "NAME test session") | the checkout's folder name |
 | `TOUR_TITLE` | The app's name for the recorder's strip and notifications | `DEVKIT_NAME` |
 | `TOUR_PLUGIN_ENTRY` | A JSON object merged into the plugin's entry in the sandbox's `shell.json`: the settings the session starts with | `{}` |
 | `TOUR_PLUGIN_WIDGET` | `0` for a plugin with no bar widget (a service): it is loaded, but not put on the Omarchy bar. `1` adds its id to the bar's right side if your bar layout lacks it | `1` |
@@ -41,6 +41,8 @@ DEVKIT_LAYERS=(omarchy-myplugin)
 | `DEVKIT_CHECK_CMD=(cmd …)` | What `pre-commit` runs as the check | the kit's `bin/check` |
 
 `try-setting` reads the shell config named by `DEVKIT_SHELL_JSON` (default `~/.config/omarchy/shell.json`).
+
+The conf can read `DEVKIT_SESSION`, set before it is sourced: the headless `dev` session's key (`DEV_SESSION`, else 8 hex digits of a hash of the checkout's path). A folder the conf makes for a `dev` session (a probe, a socket) should carry it in its name, so two checkouts' sessions never share it.
 
 `qmllint` reads two environment variables, as it is Python: `DEVKIT_APP_ROOT` and `DEVKIT_QML_BASELINE` (default `scripts/qmllint-baseline.txt`).
 
@@ -69,7 +71,7 @@ What the app runs with:
 - **A sandbox home.** `HOME` and `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` are the session's, so the app's settings, data and state are not yours and start empty. Your fonts and fontconfig are linked in read-only, and Omarchy's theme files are copied, as in plugin mode. To give it data on purpose use `TOUR_SANDBOX_COPY` (a copy) or `TOUR_SANDBOX_LINK` (read-only); to point it at a real folder, say so with `TOUR_APP_ENV=(XDG_CONFIG_HOME="$HOME/.config")` (the conf is read with your real `HOME`). Name what a recording must not change in `TOUR_REAL_UNCHANGED`.
 - **`QT_QPA_PLATFORM=wayland`** (and `GDK_BACKEND=wayland`), `WAYLAND_DISPLAY` of the session's socket (the compositor sets it), the session's own D-Bus, and the guard first on `PATH`.
 - **The size of the session's screen** (`DEV_SIZE`, `TOUR_SIZE`). The session has no bar or other windows, so a single window fills it; a dialog the app opens floats over it.
-- **Its output in a log.** stdout and stderr go to `$XDG_RUNTIME_DIR/NAME-dev/nest/app.log`, and `dev errors` lists the lines that look like a problem (`warn`, `error`, `critical`, `fatal`, QML type errors, and "app exited with status N", which counts as an error); `DEVKIT_NOISE` hides lines. `dev status` says whether the app is running or exited, and whether its window is open.
+- **Its output in a log.** stdout and stderr go to `nest/app.log` in the session's folder (`$XDG_RUNTIME_DIR/NAME-dev-KEY`, which `dev status` prints), and `dev errors` lists the lines that look like a problem (`warn`, `error`, `critical`, `fatal`, QML type errors, and "app exited with status N", which counts as an error); `DEVKIT_NOISE` hides lines. `dev status` says whether the app is running or exited, and whether its window is open.
 
 What `dev` does in app mode: `up` (fails, leaving the session up for `dev errors`, when the app has no window or has exited), `down`, `status`, `reload` (ends the app and starts it again, so a rebuilt binary is picked up), `run`, `windows`, `env`, `click`, `rclick`, `scroll`, `move`, `type`, `key`, `shot`, `errors`, `watch`/`unwatch`, and an app's own `dev_cmd_NAME`. `ipc` and `set` need the shell and refuse. `layer_mapped` and `DEVKIT_LAYERS` are not used; a `devkit_window_up` hook, if defined, still replaces the window check. A tour needs no `TOUR_LAYER`: `typed`, `esc` and `pressed` send keys while the app has a window, and `app_window_up` is there for `wait_until`.
 
@@ -84,7 +86,7 @@ What the headless backend gives the session:
 
 | What | Value |
 |---|---|
-| Environment of sway | `XDG_RUNTIME_DIR` a private 0700 folder under the session's (`$XDG_RUNTIME_DIR/NAME-dev/nest/rt`), so its Wayland and sway sockets are nowhere else; `WLR_BACKENDS=headless`, `WLR_LIBINPUT_NO_DEVICES=1`, `WLR_RENDERER=pixman`. `WAYLAND_DISPLAY`, `DISPLAY`, `HYPRLAND_INSTANCE_SIGNATURE`, `HYPRLAND_CMD`, `SWAYSOCK`, `I3SOCK`, `WAYLAND_SOCKET` and the session D-Bus address are unset, and the session is not started if any is still there |
+| Environment of sway | `XDG_RUNTIME_DIR` a private 0700 folder under the session's (`$XDG_RUNTIME_DIR/NAME-dev-KEY/nest/rt`), so its Wayland and sway sockets are nowhere else; `WLR_BACKENDS=headless`, `WLR_LIBINPUT_NO_DEVICES=1`, `WLR_RENDERER=pixman`. `WAYLAND_DISPLAY`, `DISPLAY`, `HYPRLAND_INSTANCE_SIGNATURE`, `HYPRLAND_CMD`, `SWAYSOCK`, `I3SOCK`, `WAYLAND_SOCKET` and the session D-Bus address are unset, and the session is not started if any is still there |
 | Screen | `output HEADLESS-1 mode WxH`, scale 1, plain background (`DEVKIT_BG`, the recorder's `TOUR_BG`), no bar, no borders, no gaps, no Xwayland. A single window fills it; a dialog it opens floats over it |
 | The app's environment | The sandbox home, the Wayland platform and `TOUR_APP_ENV` as in [Standalone app](#standalone-app), plus, for Qt, **software GL**: `LIBGL_ALWAYS_SOFTWARE=1` and `__EGL_VENDOR_LIBRARY_FILENAMES` pointing at Mesa's EGL vendor file (`/usr/share/glvnd/egl_vendor.d/50_mesa.json`). The pixman renderer gives no dmabuf, so a GL client draws with Mesa's llvmpipe over shared memory: slower than a GPU, the same picture. `DEVKIT_SOFTWARE_GL=0` leaves both out (for an app that must not have them; `TOUR_APP_ENV` overrides either) |
 | Input and screenshots | `vptr`, `wtype` and `grim` on the session's socket, given by absolute path and the private runtime folder; `vptr` also refuses a socket outside that folder. `wtype` waits `DEVKIT_HEADLESS_KEY_WAIT` ms (default 300) before its first key: with no keyboard of its own the session gives the client its keyboard a moment after `wtype` starts, and a key sent sooner is lost |
