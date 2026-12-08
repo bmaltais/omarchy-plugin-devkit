@@ -92,7 +92,7 @@ Each of these cost a round of testing; they are why the design is what it is.
 ## Limits
 
 - **Hyprland only, and a newer Hyprland than 0.56 may change the Lua API** (`hl.dsp.window.move`, `hl.device`, `hl.monitor`) that `lib/session.sh` uses.
-- **One session at a time** (a fixed state folder per app and monitor name). A `tour` and `dev` use different monitors but would race for the nested compositor's socket: do not run both.
+- **One session at a time on the hyprland backend** (a fixed state folder per app and monitor name). The headless backend has one per checkout (`DEVKIT_SESSION`: `DEV_SESSION`, else a hash of the checkout's path), each with its own folder, sandbox, sockets and ledger, so two worktrees can drive their own app at once. A `tour` and `dev` use different monitors but would race for the nested compositor's socket: do not run both.
 - **One monitor.** A plugin with something per monitor needs the real desktop to try a second one.
 - **The view window is a picture, not the session**: five frames a second, so a fast animation looks choppy.
 - **`dev` has no drag** (`vptr` can; the recorder's `drag` uses it).
