@@ -24,7 +24,7 @@ DEVKIT_LAYERS=(omarchy-myplugin)
 | `DEVKIT_LAYERS=(ns …)` | Layer-shell namespaces of the plugin's windows. `dev` calls the window up when one is mapped (for `dev status`, the notes on input, `dev_window`), and `tour` sends keys (`typed`, `esc`, `pressed`) only while one is | none |
 | `TOUR_SANDBOX_COPY=(path …)` | Paths under `$HOME` to *copy* into the sandbox: data the session changes | none |
 | `TOUR_SANDBOX_LINK=(path …)` | Paths under `$HOME` to *link* read-only (icons) | none |
-| `TOUR_REAL_UNCHANGED=(path …)` | Paths under your real `$HOME` that a recording must not change: fingerprinted before and after, and the run fails if one changed. Never name a mount (it would be walked) | none |
+| `TOUR_REAL_UNCHANGED=(path …)` | Paths under your real `$HOME` that a recording must not change: fingerprinted before and after, and the run fails if one changed, or only warns when the app (`DEVKIT_APP_CMD`) is also running outside the session, which may have written it. Never name a mount (it would be walked), nor a folder the running app writes by itself, a cache say ([what to list](recording-tours.md#what-to-list-in-tour_real_unchanged)) | none |
 | `DEVKIT_ENV=(NAME=value …)` | Environment for everything in the session: a demo-mode switch, say | none |
 | `DEVKIT_GUARD_EXTRA=(name …)` | Commands to refuse as well as the built-in list ([how-it-works.md](how-it-works.md#the-guard)): your own plugin's power or lock command, a tool that would touch real data | none |
 | `DEVKIT_NOISE` | An extra regular expression: log lines matching it are not counted as the plugin's errors | none |
