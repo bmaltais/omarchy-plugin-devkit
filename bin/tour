@@ -43,7 +43,8 @@
 #     TOUR_SANDBOX_COPY / TOUR_SANDBOX_LINK   paths under $HOME to copy into / link read-only in the sandbox     (default none)
 #     TOUR_REAL_UNCHANGED  paths under your real $HOME (files or folders) that the tour must not touch. They are
 #                        fingerprinted (name, size, modification time) before and after, and the run fails, keeping nothing, if
-#                        any changed. e.g. (.config/omarchy/shell.json .local/share/myapp)
+#                        any changed (only a warning when the app, DEVKIT_APP_CMD, is also running outside the session, which may
+#                        have written it; so list no folder the running app writes itself, a cache say). e.g. (.config/omarchy/shell.json .local/share/myapp)
 #     TOUR_MAX_SECONDS   stop a tour that runs longer than this, as a stuck step would (default 300)
 #     TOUR_FONT          the caption font file              (default JetBrains Mono Nerd Font Bold)
 #
@@ -162,27 +163,18 @@ start_banner() {
 echo "tour: recording in a test session (your mouse and keyboard are free; Cancel recording stops it)." >&2
 
 # ---- proving the tour touched nothing of yours ----------------------------------------------------
-# A fingerprint of each TOUR_REAL_UNCHANGED path: file name, size and modification time (never crossing into another filesystem, so a mount is not walked). Taken before the sandbox exists and
-# again once the nested session is gone; any difference is named and fails the run.
-real_listing() {
-  local p
-  for p in "${TOUR_REAL_UNCHANGED[@]}"; do
-    find "$REAL_HOME/$p" -xdev -type f -printf '%p %s %T@\n' 2>/dev/null
-  done | sort
-}
+# lib/real.sh: fingerprints of the TOUR_REAL_UNCHANGED paths, taken now (before the sandbox exists) and again once the nested session is gone; a
+# difference is named and fails the run, unless the app is also running outside the session (then it is a warning).
+# shellcheck source=../lib/real.sh
+source "$DEVKIT/lib/real.sh"
+real_program=""
+if ((DEVKIT_APP_MODE)); then real_program=$(app_command_path) || real_program=""; fi
 verify_real() {
-  ((${#TOUR_REAL_UNCHANGED[@]} > 0)) || return 0
-  real_listing >"$TMP/real.after"
-  if cmp -s "$TMP/real.before" "$TMP/real.after"; then
-    echo "tour: your real files are unchanged ($(wc -l <"$TMP/real.after") checked)" >&2
-  else
-    echo "tour: FAILED, the tour changed files of yours (TOUR_REAL_UNCHANGED):" >&2
-    diff "$TMP/real.before" "$TMP/real.after" | grep '^[<>]' | cut -c1-200 | head -10 | sed 's/^/        /' >&2
-    abort_reason="it changed files of yours that it must not touch; nothing was kept"
-    exit 1
-  fi
+  real_verify "$real_program" && return 0
+  abort_reason="it changed files of yours that it must not touch; nothing was kept"
+  exit 1
 }
-if ((${#TOUR_REAL_UNCHANGED[@]} > 0)); then real_listing >"$TMP/real.before"; fi
+real_start "$real_program"
 
 # ---- putting everything back --------------------------------------------------------------------
 rec_pid=""

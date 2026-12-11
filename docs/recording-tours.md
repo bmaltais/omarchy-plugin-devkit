@@ -22,7 +22,7 @@ A tour takes a few minutes to record, of which the tour itself is the minute and
 4. `tour_setup` runs, then **filming starts**: `grim` takes a frame of the session over and over, each stamped with its time.
 5. `tour_play` runs: the steps, moving a *virtual* pointer and typing on a *virtual* keyboard inside the session. Each `cap` shows a caption from then until the next one.
 6. Filming stops and the session ends at once. The frames become a video, the captions are drawn on it with `ffmpeg`, and it becomes an AVIF or GIF (10 frames a second, 1000 px wide, or the width of the crop).
-7. The recorder compares your real files (`TOUR_REAL_UNCHANGED`) with their fingerprints from before, and fails the run if any changed. The recording's frames (about 1.5 GB in `/tmp`) are removed. The same cleanup runs when you cancel, press Ctrl+C, or the run passes `TOUR_MAX_SECONDS`.
+7. The recorder compares your real files (`TOUR_REAL_UNCHANGED`) with their fingerprints from before, and fails the run if any changed (a warning only, when the app is also running outside the session: see [what to list](#what-to-list-in-tour_real_unchanged)). The recording's frames (about 1.5 GB in `/tmp`) are removed. The same cleanup runs when you cancel, press Ctrl+C, or the run passes `TOUR_MAX_SECONDS`.
 
 ## Writing a tour
 
@@ -45,12 +45,23 @@ tour_play() {
 1. **Ask the plugin where things are**, instead of hard-coding pixels: an IPC `layout` returning rectangles of the screen (`omarchy-shell ID layout | jq …`). Where a window opens at a fixed place, read the pixels off `dev shot`, and reset anything remembered (a saved window size or place) in `tour_prepare`.
 2. **Keys go only where the window is up.** `typed`, `esc` and `pressed` send keys only while the plugin's window is mapped (`DEVKIT_LAYERS` or `TOUR_LAYER`), or while `tour_keys_ok` says so, so keys can never land on anything else.
 3. **Look at it, and tune the timing.** Run without `--install`, then `bin/sheet /tmp/example.avif --every 4`. Give each caption enough time to be read (the recorder holds it for its reading time), let animations finish before the next click, and use `wait_until` for what takes as long as it takes, not a fixed `sleep`.
-4. **Make changes safe.** The tour runs in a sandbox, so what it changes is thrown away. Anything it must not touch is listed in `TOUR_REAL_UNCHANGED` (paths under your real `$HOME`): the recorder fingerprints them before and after and fails the run if one changed. Data the tour changes goes in `TOUR_SANDBOX_COPY`.
+4. **Make changes safe.** The tour runs in a sandbox, so what it changes is thrown away. Anything it must not touch is listed in `TOUR_REAL_UNCHANGED` (paths under your real `$HOME`): the recorder fingerprints them before and after and fails the run if one changed ([what to list](#what-to-list-in-tour_real_unchanged)). Data the tour changes goes in `TOUR_SANDBOX_COPY`.
 5. **Windows for the plugin to show** can be terminals posing as apps: `foot -a org.gnome.Nautilus -T Documents …` in the session gets the Files icon from the plugin. Put each on a workspace of its own (`hl.dsp.window.move({ workspace = "2", follow = false, … })`) so they do not cover the wallpaper, then switch to those workspaces and back so no window is "active".
 
 ## A standalone app
 
 A tour of a standalone app (`DEVKIT_APP_CMD` in `devkit.conf`, [configuration.md](configuration.md#standalone-app)) is written and recorded the same way: the session starts the app instead of the Omarchy shell and the recorder films the session. The differences: the tour file needs no `TOUR_LAYER` (`typed`, `esc` and `pressed` send keys while the app has a window; a `tour_keys_ok` still overrides), `TOUR_SIZE` is the app's window size (the app fills the session's screen, so a tour of a small view can use a small size or `TOUR_CROP`), there is no Omarchy wallpaper behind the app, and `wait_until "app_window_up"` waits for its window. The app starts empty in a sandbox home; prepare data in `tour_prepare` (the sandbox's `HOME` is set there) or with `TOUR_SANDBOX_COPY`. `examples/standalone-app/tours/demo.sh` is a complete one.
+
+## What to list in TOUR_REAL_UNCHANGED
+
+List what a leak would damage: the app's settings and data (`.config/myapp`, `.local/share/myapp`), the Omarchy `shell.json`, files the tour must never reach. Do **not** list a folder the app rewrites by itself while it runs, such as a QML or shader cache (`.cache/myapp`): a running real instance changes it, and the check cannot tell that from the session.
+
+The check cannot see which process wrote a file, so it works from whether the same app is also running outside the session:
+
+- **No other instance** (the usual case, and always for a plugin tour): any change fails the run, and nothing is kept. This is the leak check.
+- **The app is also running on your desktop** (`DEVKIT_APP_CMD` tours only; found by its program path among your processes, before recording and again at the end): `tour` says so before it starts, and a change is a `WARNING` in the output, not a failure, because your real instance may have written it. The check is weaker then. Close the app for a strict run, or leave out the folders it writes.
+
+Look at the warning's file names: a cache file there is the real app; a settings file the real app did not touch is worth a strict rerun with the app closed.
 
 ## Clips
 
@@ -74,7 +85,7 @@ A tour with `TOUR_CROP=WxH+X+Y` keeps only that box of the session's screen, so 
 | `TOUR_BACKDROP` / `TOUR_BG` | `plain` puts a flat colour over the wallpaper (see Clips) | the wallpaper |
 | `TOUR_SANDBOX_COPY=(path …)` | Paths under `$HOME` to *copy* into the sandbox | none |
 | `TOUR_SANDBOX_LINK=(path …)` | Paths under `$HOME` to *link* read-only (the icons) | none |
-| `TOUR_REAL_UNCHANGED=(path …)` | Paths under your real `$HOME` that must not change: fingerprinted (name, size, mtime) before and after; a difference fails the run (exit 1) and keeps nothing | none |
+| `TOUR_REAL_UNCHANGED=(path …)` | Paths under your real `$HOME` that must not change: fingerprinted (name, size, mtime) before and after; a difference fails the run (exit 1) and keeps nothing, unless the app is also running outside the session, which makes it a warning ([what to list](#what-to-list-in-tour_real_unchanged)) | none |
 | `TOUR_MAX_SECONDS` | Stop a tour that runs longer than this, as a stuck step would | `300` |
 | `TOUR_FONT` | The caption font file | JetBrains Mono Nerd Font Bold |
 | `TOUR_GIF_WIDTH` | The width in pixels of the result, whichever format (10 frames a second) | `1000`, or the width of `TOUR_CROP` if smaller |
