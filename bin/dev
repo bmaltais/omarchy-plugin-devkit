@@ -20,6 +20,10 @@
 #   dev click PX PY             click at pixel PX,PY of a screenshot of the session
 #   dev rclick PX PY            right-click at pixel PX,PY
 #   dev scroll PX PY N          turn the wheel N notches over that pixel (positive: down, negative: up)
+#   dev drag PX PY QX QY [MS]   press the left button at P, move to Q in small steps over MS milliseconds (default 600), release there: a
+#                               held drag the app sees as one. DEV_HOLD_MS=400 pauses that long at Q, button still down, before the
+#                               drop (a spring-open dwell). There is no separate press and release: the pointer lives as long as one
+#                               command, and a press that ended with it would be released at once (lib/vptr.c)
 #   dev move PX PY              move the pointer there without clicking (hover, or park the pointer off a card before a screenshot)
 #   dev type TEXT               type into the window that has the keyboard
 #   dev key NAME                press a key: Escape, Return, BackSpace, Tab, ...
@@ -355,7 +359,7 @@ cmd_set() { # JSON: merge into the plugin's entry in the session's shell.json
 cmd_input() {
   load
   local verb=$1; shift
-  case $verb in click | rclick | type | key) overlay_up || [[ -n ${DEV_QUIET:-} ]] || echo "dev $verb: note, the app's window is not open: input goes to whatever has focus there" >&2 ;; esac
+  case $verb in click | rclick | drag | type | key) overlay_up || [[ -n ${DEV_QUIET:-} ]] || echo "dev $verb: note, the app's window is not open: input goes to whatever has focus there" >&2 ;; esac
   case $verb in
     click)
       [[ $# -ge 2 ]] || die "usage: dev click PX PY"
@@ -366,6 +370,12 @@ cmd_input() {
     scroll)
       [[ $# -ge 3 ]] || die "usage: dev scroll PX PY N"
       nest_scroll "$1" "$2" "$3"; sleep 0.5; echo "dev scroll: $1,$2 by $3" ;;
+    drag)
+      [[ $# -ge 4 && $# -le 5 ]] || die "usage: dev drag PX PY QX QY [MS]   (DEV_HOLD_MS=N: pause at Q before the drop)"
+      local ms=${5:-600} hold=${DEV_HOLD_MS:-0} a
+      for a in "$1" "$2" "$3" "$4" "$ms" "$hold"; do [[ $a =~ ^[0-9]+$ ]] || die "dev drag: '$a' is not a whole number (dev drag PX PY QX QY [MS], DEV_HOLD_MS)"; done
+      nest_dragto "$1" "$2" "$3" "$4" "$ms" "$hold" || die "dev drag failed (a session started before this devkit had drag: dev down, dev up)"
+      sleep 0.8; echo "dev drag: $1,$2 to $3,$4 over ${ms}ms, held ${hold}ms at the end" ;;
     move)
       [[ $# -ge 2 ]] || die "usage: dev move PX PY"
       nest_move "$1" "$2"; sleep 0.3; echo "dev move: $1,$2" ;;
@@ -401,7 +411,7 @@ case ${1:-} in
   windows) cmd_windows ;;
   set) shift; cmd_set "${1:-}" ;;
   env) cmd_env ;;
-  click | rclick | scroll | move | type | key) verb=$1; shift; cmd_input "$verb" "$@" ;;
+  click | rclick | drag | scroll | move | type | key) verb=$1; shift; cmd_input "$verb" "$@" ;;
   shot) shift; cmd_shot "$@" ;;
   errors) cmd_errors ;;
   selfcheck) selfcheck_run ;;

@@ -73,7 +73,7 @@ What the app runs with:
 - **The size of the session's screen** (`DEV_SIZE`, `TOUR_SIZE`). The session has no bar or other windows, so a single window fills it; a dialog the app opens floats over it.
 - **Its output in a log.** stdout and stderr go to `nest/app.log` in the session's folder (`$XDG_RUNTIME_DIR/NAME-dev-KEY`, which `dev status` prints), and `dev errors` lists the lines that look like a problem (`warn`, `error`, `critical`, `fatal`, QML type errors, and "app exited with status N", which counts as an error); `DEVKIT_NOISE` hides lines. `dev status` says whether the app is running or exited, and whether its window is open.
 
-What `dev` does in app mode: `up` (fails, leaving the session up for `dev errors`, when the app has no window or has exited), `down`, `status`, `reload` (ends the app and starts it again, so a rebuilt binary is picked up), `run`, `windows`, `env`, `click`, `rclick`, `scroll`, `move`, `type`, `key`, `shot`, `errors`, `watch`/`unwatch`, and an app's own `dev_cmd_NAME`. `ipc` and `set` need the shell and refuse. `layer_mapped` and `DEVKIT_LAYERS` are not used; a `devkit_window_up` hook, if defined, still replaces the window check. A tour needs no `TOUR_LAYER`: `typed`, `esc` and `pressed` send keys while the app has a window, and `app_window_up` is there for `wait_until`.
+What `dev` does in app mode: `up` (fails, leaving the session up for `dev errors`, when the app has no window or has exited), `down`, `status`, `reload` (ends the app and starts it again, so a rebuilt binary is picked up), `run`, `windows`, `env`, `click`, `rclick`, `drag`, `scroll`, `move`, `type`, `key`, `shot`, `errors`, `watch`/`unwatch`, and an app's own `dev_cmd_NAME`. `ipc` and `set` need the shell and refuse. `layer_mapped` and `DEVKIT_LAYERS` are not used; a `devkit_window_up` hook, if defined, still replaces the window check. A tour needs no `TOUR_LAYER`: `typed`, `esc` and `pressed` send keys while the app has a window, and `app_window_up` is there for `wait_until`.
 
 ## Backends
 
@@ -112,7 +112,7 @@ In a hook running in `dev`: `nenv COMMAND…` runs a command in the session's en
 
 ## Commands `dev` has without any configuration
 
-`up`, `down`, `status`, `reload`, `watch`, `unwatch`, `ipc TARGET METHOD [ARGS]` (the plugin's IPC, in the session), `run CMD…`, `windows`, `set JSON`, `env`, `click`, `rclick`, `scroll`, `move`, `type`, `key`, `shot`, `errors`. `dev --help` lists them with your own.
+`up`, `down`, `status`, `reload`, `watch`, `unwatch`, `ipc TARGET METHOD [ARGS]` (the plugin's IPC, in the session), `run CMD…`, `windows`, `set JSON`, `env`, `click`, `rclick`, `drag`, `scroll`, `move`, `type`, `key`, `shot`, `errors`. `dev --help` lists them with your own.
 
 Environment: `DEV_SIZE=WxH` (the session's screen, default 1280x800), `DEV_WATCH=1` (open the view window with the session; default: none; hyprland backend only), `DEV_WINDOW=1` (the session's own window stays on your screen; no far monitor, no view window; hyprland backend only), `DEV_TTL=SECONDS` (it closes itself, default 1800), `DEV_QUIET=1` (no notes when the window is not up), `NEST_HOST_INPUT=1` (keep your mouse and keyboard on, for debugging the session by hand; hyprland backend only), `DEVKIT_SELFCHECK_OK=1` (for `dev selfcheck`: you say your hands are off the mouse).
 

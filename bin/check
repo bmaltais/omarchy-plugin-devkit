@@ -46,7 +46,7 @@ shell_files() {
     # scripts/devkit is the submodule: its own tests and shellcheck are its business, not the app's.
     find scripts tests -type f -not -path 'scripts/devkit/*' -not -path '*/node_modules/*' 2>/dev/null |
       while read -r f; do
-        if [[ $f == *.sh ]] || head -n1 "$f" | grep -qE '^#!.*(bash|/sh)( |$)|^#!/usr/bin/env (bash|sh)'; then echo "$f"; fi
+        if [[ $f == *.sh ]] || grep -qE '^#!.*(bash|/sh)( |$)|^#!/usr/bin/env (bash|sh)' < <(head -n1 "$f"); then echo "$f"; fi
       done
   } | sort -u
 }

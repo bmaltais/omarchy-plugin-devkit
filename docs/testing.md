@@ -10,6 +10,7 @@ dev ipc io.example.hello open     # call the plugin's IPC there (omarchy-shell T
 dev run foot -a foot sleep 600    # start a program in the session: a window to look at (run it twice for two)
 dev shot /tmp/a.png          # screenshot it, then look at the file
 dev click 640 446            # click the pixel you saw (rclick for the right button, scroll PX PY N for the wheel)
+dev drag 78 776 185 776      # press at one pixel, move to the other over 600 ms, release (a 5th word is the milliseconds); DEV_HOLD_MS=400 waits at the end, button down, before the drop
 dev move 78 776              # move the pointer there: hovers fire, as with a real mouse
 dev type hello               # type into the window that has the keyboard; key Return presses a key
 dev set '{"colorScheme":"light"}'   # change the plugin's settings in the session's shell.json; a plugin that watches it follows at once
