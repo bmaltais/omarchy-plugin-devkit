@@ -23,7 +23,7 @@ files() {
     [[ $(readlink -f "$f") == "$self" ]] && continue
     # Tests write fixtures (scripts holding a mistake on purpose), over several lines and quoting styles; they are not launches.
     [[ $f == ./tests/* || $f == */tests/* ]] && continue
-    if [[ $f == *.sh ]] || head -n2 "$f" | grep -qE '^#!.*(bash|/sh)|shellcheck shell='; then echo "$f"; fi
+    if [[ $f == *.sh ]] || grep -qE '^#!.*(bash|/sh)|shellcheck shell=' < <(head -n2 "$f"); then echo "$f"; fi
   done < <(grep -rlI --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=vendor -e "$1" . 2>/dev/null | sort)
 }
 

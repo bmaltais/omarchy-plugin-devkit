@@ -6,7 +6,7 @@ There are two backends (`DEVKIT_BACKEND`, [configuration.md](configuration.md#ba
 dev ──► lib/session.sh ──► Hyprland (nested) ──► quickshell: the Omarchy shell + your plugin
  │        (sandbox, guard, start, stop)    │ a window of your compositor, moved to a virtual monitor
  │                                         │   at x = 20000, which a real pointer cannot reach
- ├─ click, move, rclick, scroll ► lib/vptr (a virtual-pointer client) on the session's socket
+ ├─ click, move, rclick, drag, scroll ► lib/vptr (a virtual-pointer client) on the session's socket
  ├─ type, key ───────────► wtype (virtual keyboard), on the session's socket
  ├─ shot ────────────────► grim, on the session's socket
  ├─ ipc, dev_cmd_* ──────► omarchy-shell, on the session's socket (the plugin's IPC)
@@ -15,7 +15,7 @@ dev ──► lib/session.sh ──► Hyprland (nested) ──► quickshell: t
 
 - **`lib/session.sh`** builds the sandbox home (Omarchy's themes copied, a `shell.json` that keeps your bar layout but only Omarchy's own widgets, with the plugin's entry holding `TOUR_PLUGIN_ENTRY`, the plugin linked to the checkout), builds the guard, starts the nested Hyprland under its own D-Bus that starts nothing, and stops everything it started. `dev` and `tour` both source it.
 - **App mode** (`DEVKIT_APP_CMD`) swaps the shell for the app: the nested Hyprland's start hook runs `app-launch`, a script `lib/session.sh` writes into the session's folder (sandbox XDG dirs, `QT_QPA_PLATFORM=wayland`, `TOUR_APP_ENV`, the working directory, stdout and stderr to `app.log`, the exit status to `app.exit`). No `shell.json` and no plugin link are built, the guard and the input path are the same, and "the window is up" means a mapped client matching `DEVKIT_APP_CLASS` or `DEVKIT_APP_TITLE` instead of a layer-shell namespace. Like the shell, the app starts only once the session's window has its final size.
-- **Input.** `lib/vptr.c` is a tiny client of the `wlr-virtual-pointer` protocol (built on first use into the session's folder; it can move, click, right-click, scroll and drag). Keys use `wtype`. Both talk to the nested compositor's socket, so nothing reaches your real seat. The virtual pointer produces real motion, so a hover opens a popup the way a real mouse's does.
+- **Input.** `lib/vptr.c` is a tiny client of the `wlr-virtual-pointer` protocol (built on first use into the session's folder; it can move, click, right-click, scroll and drag). A drag (`dev drag PX PY QX QY [MS]`, DEV_HOLD_MS to pause at the end) is one vptr process from press to release: a virtual pointer exists only while its process does, and the compositor releases a held button when the device goes, so a press in one process and its moves in another do not make a drag (measured: a terminal's mouse reporting saw the press and its release together). A vptr that is killed mid-drag therefore leaves no button held, and the ledger has nothing to undo. Keys use `wtype`. Both talk to the nested compositor's socket, so nothing reaches your real seat. The virtual pointer produces real motion, so a hover opens a popup the way a real mouse's does.
 - **`DEV_WINDOW=1` skips the far monitor and the view window.** It floats the session's window at the session's size in the middle of your screen. Your input cannot reach it (next item), so only the cursor image is left to the nested compositor: it hides the pointer while it is over the window. Opt in; the default stays the far monitor, which has no such effect. Unlike the far-monitor window, this one is not marked `no_focus`, so you can move it with your usual binding (Omarchy's Super+drag); `no_follow_mouse` stays, so hovering never gives it the focus.
 - **Your mouse and keyboard are switched off inside the session.** The host seat gives the nested compositor two devices, `wl_pointer` and `wl_keyboard`; its config disables both (`hl.device({ name = ..., enabled = false })`). The virtual devices are separate and keep working.
 - **The far monitor.** `up` creates a headless monitor 20,000 px to the right and moves the window there. Sliding a mouse off the edge of your screen stops at the edge, so the window cannot be reached. `down` removes the monitor (which warps your cursor, see below).
@@ -43,7 +43,7 @@ So for an app the session has no window of yours at all. It runs in **sway** (th
 ```
 dev ──► lib/session.sh ──► lib/headless.sh ──► dbus-run-session ─► sway -c nest/sway.conf   (private XDG_RUNTIME_DIR, HEADLESS-1)
  │                                                                  └─ app-launch ─► your app (sandbox home, software GL)
- ├─ click, move, rclick, scroll ► lib/vptr (wlr-virtual-pointer) on the session's socket
+ ├─ click, move, rclick, drag, scroll ► lib/vptr (wlr-virtual-pointer) on the session's socket
  ├─ type, key ───────────► wtype (virtual-keyboard), on the session's socket
  ├─ shot, tour frames ───► grim (wlr-screencopy), on the session's socket
  └─ status, windows ─────► swaymsg -s the session's sway socket (get_tree, get_outputs)

@@ -112,7 +112,7 @@ case $mode in
     mkdir -p "$INSTALLED"
     find "$INSTALLED" -mindepth 1 -delete
     tar "${excludes[@]}" --exclude=docs -cf - -C "$REPO" . | tar -xf - -C "$INSTALLED"
-    ! find "$INSTALLED" -type l | grep -q . || die "the installed copy holds a symlink, which the plugin loader refuses"
+    [[ -z $(find "$INSTALLED" -type l) ]] || die "the installed copy holds a symlink, which the plugin loader refuses"
     ;;
   clone)
     in_sync || die "the installed plugin is at $(git -C "$INSTALLED" branch --show-current)@$(git -C "$INSTALLED" rev-parse --short HEAD), this checkout is at $branch@$head: push first"
@@ -140,7 +140,7 @@ if [[ -n ${DEVKIT_RELOAD_READY:-} ]]; then
     sleep 0.5
   done
 fi
-if command -v omarchy >/dev/null && ! omarchy plugin list 2>/dev/null | grep -F "$ID" | grep -q enabled; then
+if command -v omarchy >/dev/null && [[ $(omarchy plugin list 2>/dev/null | grep -F "$ID") != *enabled* ]]; then
   die "$ID is not enabled after the restart"
 fi
 

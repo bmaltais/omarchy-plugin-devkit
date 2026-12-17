@@ -531,6 +531,7 @@ nest_at() { vptr move "$1" "$2" "$NW" "$NH"; }
 nest_click() { vptr click "$1" "$2" "$NW" "$NH"; }
 nest_move() { vptr move "$1" "$2" "$NW" "$NH"; }
 nest_rclick() { vptr rclick "$1" "$2" "$NW" "$NH"; }
+nest_dragto() { vptr dragto "$1" "$2" "$NW" "$NH" "$3" "$4" "$5" "$6"; }   # PX PY QX QY MS HOLD_MS: one held press, see lib/vptr.c
 nest_scroll() { vptr scroll "$1" "$2" "$NW" "$NH" "$3"; }
 nest_drag() { vptr drag "$gx" "$gy" "$NW" "$NH" "$1" "$2"; gx=$((gx + $1)); gy=$((gy + $2)); }
 # wtype is a keyboard that exists for the length of the command. On the headless backend there is no other, so the client learns of the new

@@ -7,7 +7,12 @@
 //   vptr click X Y W H       move there, press and release the left button
 //   vptr press X Y W H       move there, press the left button
 //   vptr release X Y W H     move there, release the left button
+//     (A virtual pointer lives as long as this process: when it exits the compositor drops the device and releases a held button. So a
+//     `press` ends as a click's press followed at once by its release, and a `release` from another process finds nothing held. A press,
+//     moves and a release that must stay one held button are one invocation: drag or dragto. Killing vptr mid-drag releases it the same way.)
 //   vptr drag X Y W H DX DY  move there, press the left button, move by DX,DY in ten steps, release
+//   vptr dragto X Y W H QX QY MS HOLD  move there, press the left button, move to QX,QY in steps of about 16 ms over MS milliseconds,
+//                            hold there HOLD milliseconds (a dwell during the drag), release. `dev drag` is this
 //   vptr rclick X Y W H      move there, press and release the right button
 //   vptr scroll X Y W H N    move there, turn the wheel N notches (positive scrolls down, negative up)
 //   vptr probe               only the socket check below (the session runs it before wtype)
@@ -91,8 +96,9 @@ int main(int argc, char **argv) {
     if (strncmp(wd, only, n) || wd[n] != '/' || strstr(wd, "/../")) { fprintf(stderr, "vptr: refusing: WAYLAND_DISPLAY (%s) is not a socket inside %s\n", wd, only); return 3; }
   }
   int probe = argc == 2 && !strcmp(argv[1], "probe");
-  if (!probe && argc != 6 && argc != 7 && argc != 8) { fprintf(stderr, "usage: vptr probe | move|click|rclick|press|release X Y W H | scroll X Y W H N | drag X Y W H DX DY\n"); return 2; }
+  if (!probe && argc != 6 && argc != 7 && argc != 8 && argc != 10) { fprintf(stderr, "usage: vptr probe | move|click|rclick|press|release X Y W H | scroll X Y W H N | drag X Y W H DX DY | dragto X Y W H QX QY MS HOLD\n"); return 2; }
   const char *verb = argv[1];
+  if (!probe && !strcmp(verb, "dragto") && argc != 10) { fprintf(stderr, "usage: vptr dragto X Y W H QX QY MS HOLD\n"); return 2; }
   uint32_t x = 0, y = 0, w = 0, h = 0;
   if (!probe) { x = (uint32_t)atoi(argv[2]); y = (uint32_t)atoi(argv[3]); w = (uint32_t)atoi(argv[4]); h = (uint32_t)atoi(argv[5]); }
 
@@ -150,6 +156,26 @@ int main(int argc, char **argv) {
     }
     wl_display_roundtrip(display);
     usleep(80000);
+    zwlr_virtual_pointer_v1_button(ptr, now_ms(), BTN_LEFT, WL_POINTER_BUTTON_STATE_RELEASED);
+    zwlr_virtual_pointer_v1_frame(ptr);
+  }
+  if (!strcmp(verb, "dragto") && argc == 10) {
+    // Straight line from X,Y to QX,QY in steps of about 16 ms (a screen's frame), the button held the whole way, then the dwell.
+    int qx = atoi(argv[6]), qy = atoi(argv[7]), ms = atoi(argv[8]), hold = atoi(argv[9]);
+    int n = ms / 16 < 2 ? 2 : ms / 16;
+    wl_display_roundtrip(display);
+    usleep(80000);
+    zwlr_virtual_pointer_v1_button(ptr, now_ms(), BTN_LEFT, WL_POINTER_BUTTON_STATE_PRESSED);
+    zwlr_virtual_pointer_v1_frame(ptr);
+    wl_display_roundtrip(display);
+    usleep(80000);
+    for (int i = 1; i <= n; i++) {
+      usleep((unsigned)(ms * 1000 / n));
+      zwlr_virtual_pointer_v1_motion_absolute(ptr, now_ms(), (uint32_t)((int)x + (qx - (int)x) * i / n), (uint32_t)((int)y + (qy - (int)y) * i / n), w, h);
+      zwlr_virtual_pointer_v1_frame(ptr);
+      wl_display_roundtrip(display);
+    }
+    if (hold > 0) usleep((unsigned)hold * 1000);
     zwlr_virtual_pointer_v1_button(ptr, now_ms(), BTN_LEFT, WL_POINTER_BUTTON_STATE_RELEASED);
     zwlr_virtual_pointer_v1_frame(ptr);
   }

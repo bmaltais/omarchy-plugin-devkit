@@ -27,6 +27,11 @@ check "qmllint: a new warning fails" bash -c "! PATH='$stubs':\$PATH DEVKIT_APP_
 printf '{"id":"property-override","charOffset":0,"length":1,"message":"data"}' >"$QML_WARNINGS"
 check "qmllint: a bug category fails and cannot be baselined" bash -c "! PATH='$stubs':\$PATH DEVKIT_APP_ROOT='$q' '$KIT/bin/qmllint' --update >/dev/null 2>&1"
 
+# --- dev: --help lists drag, and a drag with no session fails before it reaches the pointer
+d=$(mkapp d); stub hyprctl 'exit 0'
+check "dev: --help lists drag and its pause" bash -c "[[ \$(PATH='$stubs':\$PATH DEVKIT_APP_ROOT='$d' '$KIT/bin/dev' --help 2>&1) == *'dev drag PX PY QX QY [MS]'*DEV_HOLD_MS* ]]"
+check "dev: drag with no session fails (it does not click your desktop)" bash -c "! PATH='$stubs':\$PATH DEVKIT_APP_ROOT='$d' XDG_RUNTIME_DIR='$WORK' '$KIT/bin/dev' drag 1 2 3 4 >/dev/null 2>&1"
+
 # --- check: scripts are linted, the app's own steps run, a failure fails
 c=$(mkapp c 'devkit_check() { step "mine" test -f ok.txt; }')
 printf '#!/usr/bin/env bash\necho hi\n' >"$c/scripts/a.sh"
@@ -54,7 +59,7 @@ check "reload: a plain copy that matches (docs, tests and the kit left out) is i
 check "reload: a copy of an app with a devkit submodule folder is in sync (diff must skip scripts/devkit as tar does)" bash -c "mkdir -p '$r/scripts/devkit/bin'; echo k >'$r/scripts/devkit/bin/x'; PATH='$stubs':\$PATH HOME='$home' DEVKIT_APP_ROOT='$r' '$KIT/bin/reload' --check | grep -q 'in sync (copy)'"
 
 # A freshly committed tree has nothing "local": --check must say so, exit 0 and not stop early (the old app test guarded this under set -e).
-cl=$(mkapp cl); mkdir -p "$home/.config/omarchy/plugins/io.example.cl"; cp -r "$cl/devkit.conf" "$cl/scripts" "$home/.config/omarchy/plugins/io.example.cl/"
+cl=$(mkapp cl); mkdir -p "$home/.config/omarchy/plugins/io.example.cl"; cp -R "$cl/devkit.conf" "$cl/scripts" "$home/.config/omarchy/plugins/io.example.cl/"
 git -C "$cl" add -A; git -C "$cl" -c user.email=a@b -c user.name=n commit -q -m files
 check "reload: --check on a clean tree exits 0, says in sync and has no +local" bash -c "out=\$(PATH='$stubs':\$PATH HOME='$home' DEVKIT_APP_ROOT='$cl' '$KIT/bin/reload' --check) && [[ \$out == *'in sync (copy)'* && \$out != *+local* ]]"
 echo y >"$cl/new.txt"

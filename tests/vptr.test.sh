@@ -14,6 +14,9 @@ check "vptr: an empty WAYLAND_DISPLAY is refused (3)" test "$(rc WAYLAND_DISPLAY
 check "vptr: the host's own socket is refused (3)" test "$(rc WAYLAND_DISPLAY=wayland-9 DEVKIT_HOST_WAYLAND_DISPLAY=wayland-9 "$v" click 1 1 100 100)" = 3
 check "vptr: a socket that is not there is an error, not a success" test "$(rc WAYLAND_DISPLAY=wayland-77 "$v" probe)" = 1
 check "vptr: wrong arguments are usage (2)" test "$(rc WAYLAND_DISPLAY=wayland-77 "$v" click 1)" = 2
+check "vptr: dragto needs all eight numbers (usage, 2)" test "$(rc WAYLAND_DISPLAY=wayland-77 "$v" dragto 1 2 100 100 5 6)" = 2
+check "vptr: dragto on the host's own socket is refused (3)" test "$(rc WAYLAND_DISPLAY=wayland-9 DEVKIT_HOST_WAYLAND_DISPLAY=wayland-9 "$v" dragto 1 2 100 100 5 6 600 0)" = 3
+check "vptr: dragto with no compositor is an error, not a success (1)" test "$(rc WAYLAND_DISPLAY=wayland-77 "$v" dragto 1 2 100 100 5 6 600 0)" = 1
 # The output names a nested compositor has: HEADLESS-n (the headless backend's sway) and WAYLAND-n are accepted, a real output is not.
 check "vptr: HEADLESS-1 and HEADLESS-12 are nested outputs" test "$(rc "$v" names HEADLESS-1 HEADLESS-12)" = 0
 check "vptr: WAYLAND-1 is a nested output" test "$(rc "$v" names WAYLAND-1)" = 0
