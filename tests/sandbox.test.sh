@@ -36,7 +36,7 @@ ln -s /usr/share "$real/.config/omarchy/themes/system"
 fingerprint() { ( cd "$1" && find . -type f -print0 | sort -z | xargs -0 sha256sum; find . \( -type l -printf '%p -> %l\n' -o -type d -printf '%p/\n' \) | sort ); }
 before=$(fingerprint "$real")
 
-build() { rm -rf "$NEST"; mkdir -p "$NEST"; ( HOME=$real; sandbox_build ) >/dev/null 2>&1; }
+build() { rm -rf "$NEST"; mkdir -p "$NEST"; HOME=$real sandbox_build >/dev/null 2>&1; }
 build
 scur=$NEST_HOME/.local/state/omarchy/current
 
@@ -56,7 +56,7 @@ check "a link outside the home (system data) stays" test "$(readlink "$NEST_HOME
 
 # --- a devkit conf that writes into current, the way omadows' did: rm -rf theme, cp, echo > theme.name, a write through the background link
 conf_writes() {
-  local current=$HOME/.local/state/omarchy/current
+  local current=$1/.local/state/omarchy/current
   echo overwritten >"$current/background"
   rm -rf "${current:?}/theme"
   mkdir -p "$current/theme"
@@ -65,7 +65,7 @@ conf_writes() {
   echo "rev 2" >"$current/icons.revision"
 }
 echo 'bg = "#ffffff"' >"$WORK/new-colors.toml"
-( HOME=$NEST_HOME; conf_writes )
+conf_writes "$NEST_HOME"
 check "conf: what it wrote is in the sandbox's current" bash -c '[[ $(<"$1/theme.name") == changed && $(<"$1/theme/colors.toml") == *ffffff* ]]' _ "$scur"
 check "conf: the real current is byte-identical (files, links, folders)" test "$(fingerprint "$real")" = "$before"
 check "conf: the real background file was not written through the link" test "$(<"$cur/theme/backgrounds/one.png")" = png
@@ -82,7 +82,7 @@ mkdir -p "$real/.config/tool/sub"
 echo cfg >"$real/.config/tool/sub/a"
 ln -s "$real/.config/tool/sub/a" "$real/.config/tool/inner"
 ln -s "$real/.config/other" "$real/.config/tool/outer"
-out=$( ( rm -rf "$NEST"; mkdir -p "$NEST"; HOME=$real; sandbox_build ) 2>&1 )
+out=$( ( rm -rf "$NEST"; mkdir -p "$NEST"; HOME=$real sandbox_build ) 2>&1 )
 check "copy: a link whose target is copied too points into the sandbox" test "$(readlink "$NEST_HOME/.config/tool/inner")" = "$NEST_HOME/.config/tool/sub/a"
 check "copy: a link whose target is not copied is reported, and kept" bash -c '[[ $1 == *".config/tool/outer is a link into your real home"* ]] && [[ -L $2 ]]' _ "$out" "$NEST_HOME/.config/tool/outer"
 check "copy: the real folder is still byte-identical" bash -c '[[ -f $1/.config/tool/sub/a && $(<"$1/.config/tool/sub/a") == cfg ]]' _ "$real"
