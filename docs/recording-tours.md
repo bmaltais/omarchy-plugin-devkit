@@ -17,7 +17,7 @@ A tour takes a few minutes to record, of which the tour itself is the minute and
 (On the headless backend steps 1 and 3's strip and view window do not exist: the session is a headless sway of the tour's size, and the output's background is `TOUR_BG`.)
 
 1. **A far monitor** (`TOURTEST`, 1280×800) is created 20,000 px to the right of your screens.
-2. **The sandbox** is built (a home with a minimal `shell.json` that loads the plugin from your checkout with the settings the tour starts from, links to your themes, the guard), and the tour's `tour_prepare` runs against it (`$HOME` is the sandbox).
+2. **The sandbox** is built (a home with a minimal `shell.json` that loads the plugin from your checkout with the settings the tour starts from, a copy of your themes and of the Omarchy state the shell reads, the guard), and the tour's `tour_prepare` runs against it (`$HOME` is the sandbox).
 3. **The nested session** starts and its shell comes up. The strip and the view window open on your screen.
 4. `tour_setup` runs, then **filming starts**: `grim` takes a frame of the session over and over, each stamped with its time.
 5. `tour_play` runs: the steps, moving a *virtual* pointer and typing on a *virtual* keyboard inside the session. Each `cap` shows a caption from then until the next one.

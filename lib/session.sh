@@ -31,6 +31,14 @@ NEST_BIN=$NEST/bin
 NEST_RT=${XDG_RUNTIME_DIR:-/run/user/$UID}
 REAL_SIG=${HYPRLAND_INSTANCE_SIGNATURE:-}
 REAL_WD=${WAYLAND_DISPLAY:-}
+# The caller's Qt platform theme (the view window on your desktop, nested_view_open, keeps it; the session does not get it).
+REAL_QT_PLATFORMTHEME=${QT_QPA_PLATFORMTHEME:-}
+# Variables the session must not inherit from you. QT_QPA_PLATFORMTHEME names a platform-theme plugin (Omarchy's is qtengine) that reads
+# its settings from the user's config: in a sandbox home that has none, Quickshell segfaults in KIconTheme::iconPath on the first themed
+# icon (#22). Only this one is cleared: the other variables that name your Qt style (QT_STYLE_OVERRIDE, read by QtWidgets only;
+# QT_QUICK_CONTROLS_STYLE, a style name) load nothing from your config, and QT_QPA_PLATFORMTHEME_QT6 is read by no Qt or KF6 library
+# installed here. An app that wants a platform theme in the session says so in DEVKIT_ENV or TOUR_APP_ENV, which are applied after this.
+NEST_UNSET_ENV=(QT_QPA_PLATFORMTHEME)
 nest_pid=""
 NSIG=""
 NWD=""
@@ -100,6 +108,7 @@ app_launcher_write() {
     if devkit_headless && [[ ${DEVKIT_SOFTWARE_GL:-1} == 1 ]]; then
       printf 'export LIBGL_ALWAYS_SOFTWARE=1 __EGL_VENDOR_LIBRARY_FILENAMES=%q\n' "$(headless_mesa_egl)"
     fi
+    printf 'unset %s\n' "${NEST_UNSET_ENV[*]}"
     for kv in ${DEVKIT_ENV[@]+"${DEVKIT_ENV[@]}"} ${TOUR_APP_ENV[@]+"${TOUR_APP_ENV[@]}"}; do
       [[ $kv == [A-Za-z_]*=* ]] || { echo "devkit: DEVKIT_ENV/TOUR_APP_ENV entry '$kv' is not NAME=value" >&2; return 1; }
       printf 'export %q\n' "$kv"
@@ -113,18 +122,51 @@ app_launcher_write() {
   chmod +x "$f"
 }
 
-# A home of its own for the nested session: the Omarchy themes it needs, a minimal shell config that loads only
-# the app's plugin (linked to this checkout, so the tour shows the code you are working on), and copies of the
-# data the tour file lists. Nothing here points back at your real files except read-only links.
+# sandbox_detach_links DIR [strict]: DIR was just copied out of your home. A symlink in it whose target is an absolute path in your home
+# (Omarchy's `current/background`, a theme's `preview.png`) would still reach your real files: a write through it lands there. Each
+# one is pointed at the same path inside the sandbox when that exists. Otherwise, with `strict` (what the kit copies itself) the link is
+# replaced by a copy of the file it named, or removed when that is not a file; without it (what an app listed in TOUR_SANDBOX_COPY: its
+# links are its own business) the link stays and is reported. Relative links stay inside the copy; a link outside your home (/usr) is
+# read-only system data and stays.
+sandbox_detach_links() {
+  local dir=$1 strict=${2:-} h=$NEST_HOME l t m
+  [[ -e $dir || -L $dir ]] || return 0
+  while IFS= read -r -d '' l; do
+    t=$(readlink "$l")
+    [[ $t == "$HOME"/* ]] || continue
+    m=$h/${t#"$HOME"/}
+    if [[ -e $m ]]; then ln -sfn "$m" "$l"
+    elif [[ -z $strict ]]; then echo "devkit: the sandbox's ${l#"$h"/} is a link into your real home ($t); a write through it reaches your files" >&2
+    elif [[ -f $t ]]; then rm -f "$l"; cp -L "$t" "$l"
+    else rm -f "$l"; fi
+  done < <(find "$dir" -type l -print0)
+}
+
+# The Omarchy state the shell reads (`~/.local/state/omarchy/current`: the theme files, theme.name, the background, icons.revision) as a COPY
+# in the sandbox, never a link: a conf or a plugin that writes there (`rm -rf current/theme`, `cp`, `echo > theme.name`) changes the
+# sandbox's and nothing of yours (#23). The copy is a snapshot taken when the session is built.
+sandbox_state_copy() {
+  local h=$NEST_HOME real=$HOME/.local/state/omarchy/current src
+  src=$(readlink -f "$real") && [[ -d $src ]] || return 0
+  mkdir -p "$h/.local/state/omarchy/current"
+  cp -a "$src/." "$h/.local/state/omarchy/current/"
+  sandbox_detach_links "$h/.local/state/omarchy/current" strict
+}
+
+# A home of its own for the nested session: the Omarchy themes it needs (copies), a copy of the state the shell reads, a minimal shell
+# config that loads only the app's plugin (linked to this checkout, so the tour shows the code you are working on), and copies of the
+# data the tour file lists. What points back at your real files is read-only by intent and listed in docs/how-it-works.md: your fonts and
+# fontconfig (app mode), whatever TOUR_SANDBOX_LINK names, and the checkout itself.
 sandbox_build() {
   local h=$NEST_HOME rel
   ledger_add dir "$NEST"
   ledger_add sandbox "$NEST_HOME"
   mkdir -p "$h/.config/omarchy/plugins" "$h/.local/share" "$h/.local/state/omarchy" "$h/.cache" "$NEST_BIN"
   for rel in branding defaults extensions hooks themed themes; do
-    [[ -e $HOME/.config/omarchy/$rel ]] && cp -a "$HOME/.config/omarchy/$rel" "$h/.config/omarchy/"
+    if [[ -e $HOME/.config/omarchy/$rel ]]; then cp -a "$HOME/.config/omarchy/$rel" "$h/.config/omarchy/"; fi
   done
-  [[ -e $HOME/.local/state/omarchy/current ]] && ln -s "$HOME/.local/state/omarchy/current" "$h/.local/state/omarchy/current"
+  sandbox_detach_links "$h/.config/omarchy" strict
+  sandbox_state_copy
   if [[ ${DEVKIT_APP_MODE:-0} == 1 ]]; then
     sandbox_build_app "$h" || return 1
     return 0
@@ -162,6 +204,7 @@ sandbox_copies() {
     [[ -n $rel && -e $HOME/$rel ]] || continue
     mkdir -p "$h/$(dirname "$rel")"
     cp -a "$HOME/$rel" "$h/$rel"
+    sandbox_detach_links "$h/$rel"
   done
   for rel in "${TOUR_SANDBOX_LINK[@]:-}"; do
     [[ -n $rel && -e $HOME/$rel ]] || continue
@@ -253,6 +296,7 @@ sandbox_repoint() {
 sandbox_enter() {
   export HOME=$NEST_HOME XDG_CONFIG_HOME=$NEST_HOME/.config XDG_DATA_HOME=$NEST_HOME/.local/share \
     XDG_STATE_HOME=$NEST_HOME/.local/state XDG_CACHE_HOME=$NEST_HOME/.cache PATH="$GUARD:$PATH"
+  unset "${NEST_UNSET_ENV[@]}"
   # DEVKIT_ENV: NAME=VALUE words an app wants in the session's environment (a demo-mode switch, say).
   local kv
   for kv in "${DEVKIT_ENV[@]:-}"; do
@@ -441,7 +485,7 @@ nested_view_open() { # LIVE_FILE
   # Written to a temporary name and renamed so the window never reads half a file.
   setsid -f env NEST_VIEW=1 bash -c 'while [[ -s $2 ]]; do WAYLAND_DISPLAY=$1 grim -t jpeg -q 75 "$3.new" 2>/dev/null && mv -f "$3.new" "$3"; sleep 0.2; done' _ "$NWD" "$live" "$frame" >/dev/null 2>&1 </dev/null
   setsid -f env NEST_VIEW=1 QS_APP_ID="${DEVKIT_NAME:-app}-test-viewer" DEV_TITLE="${DEVKIT_NAME:-app} test session" DEV_FRAME="$frame" HOME="$REAL_HOME" XDG_CONFIG_HOME="$REAL_HOME/.config" XDG_DATA_HOME="$REAL_HOME/.local/share" XDG_STATE_HOME="$REAL_HOME/.local/state" XDG_CACHE_HOME="$REAL_HOME/.cache" \
-    WAYLAND_DISPLAY="$REAL_WD" HYPRLAND_INSTANCE_SIGNATURE="$REAL_SIG" quickshell -n -p "$DEVKIT_LIB/dev-view.qml" >/dev/null 2>&1
+    ${REAL_QT_PLATFORMTHEME:+QT_QPA_PLATFORMTHEME="$REAL_QT_PLATFORMTHEME"} WAYLAND_DISPLAY="$REAL_WD" HYPRLAND_INSTANCE_SIGNATURE="$REAL_SIG" quickshell -n -p "$DEVKIT_LIB/dev-view.qml" >/dev/null 2>&1
   for i in $(seq 1 20); do
     addr=$(real hyprctl clients -j | jq -r '[.[] | select(.title | test("view only"))][0].address // empty')
     [[ -n $addr ]] && break
