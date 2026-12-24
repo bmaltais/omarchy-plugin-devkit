@@ -60,6 +60,18 @@ dev ──► lib/session.sh ──► lib/headless.sh ──► dbus-run-sessio
 
 A plugin still needs the other backend: running Hyprland itself headless is not possible (aquamarine's headless backend has no allocator), and the Omarchy shell is Hyprland's.
 
+## What the sandbox shares with your real home
+
+The sandbox home is built by `sandbox_build` (`lib/session.sh`). Nothing a conf, a plugin or an app does inside it can change your real theme, config or state, except through the few links below; every one of them is on purpose.
+
+- **Copies, never links:** Omarchy's `~/.config/omarchy/{branding,defaults,extensions,hooks,themed,themes}` and `~/.local/state/omarchy/current` (the theme files, `theme.name`, `background`, `icons.revision`: what the shell reads). A conf that does `rm -rf "$current/theme"`, `cp` or `echo > theme.name` changes the sandbox's copy (`current` used to be a link to the real folder: #23). The copy is a snapshot taken when the session is built; `sandbox_detach_links` then fixes the symlinks inside what was copied: one whose target is an absolute path in your home (`current/background`, a theme's `preview.png`) is pointed at the same path inside the sandbox, or, when that was not copied, replaced by a copy of the file (a folder or a dangling link is removed). Relative links stay in the copy, and a link outside your home (`/usr/share/...`) is system data and stays. The files listed in `TOUR_SANDBOX_COPY` get the first fix only; a link left pointing at your home is reported on stderr, since what an app copies is its own business.
+- **Links that stay, read-only by intent** (a link cannot enforce it: a program that writes through one writes to your file):
+  - your fonts (`~/.local/share/fonts`) and fontconfig (`~/.config/fontconfig`), in app mode only, so a changed `HOME` does not lose them;
+  - whatever the app lists in `TOUR_SANDBOX_LINK` (the icons, say). List only what nothing in the session writes to; copy the rest with `TOUR_SANDBOX_COPY`;
+  - the checkout itself, linked as the plugin (`~/.config/omarchy/plugins/ID`): the point of the session is that it runs your code, so a plugin that writes into its own folder writes into your checkout.
+- **Not links, but outside the sandbox:** your user's systemd, login session and system bus (the guard below stops the verbs that act on them), and on the hyprland backend your `XDG_RUNTIME_DIR`. The view window on your desktop (`nested_view_open`) runs with your real home on purpose and shows a picture only.
+- **The environment:** `HOME` and the four XDG dirs are the sandbox's, and the variables that name your compositor are removed (headless backend). `QT_QPA_PLATFORMTHEME` is removed too (`NEST_UNSET_ENV` in `lib/session.sh`): Omarchy sets it to `qtengine`, which reads its settings from the user's config, and in a sandbox home with none Quickshell segfaults in `KIconTheme::iconPath` the first time a themed icon is looked up (#22). The others that name your Qt style are left alone: `QT_STYLE_OVERRIDE` is read by QtWidgets only and `QT_QUICK_CONTROLS_STYLE` is a style name, neither loads anything from your config, and `QT_QPA_PLATFORMTHEME_QT6` is read by no Qt or KF6 library on the machine. An app that wants a platform theme in the session sets it in `DEVKIT_ENV` or `TOUR_APP_ENV`, which come after.
+
 ## The guard
 
 The session shares your user's systemd, login session and system bus. So it runs with a guard first on its `PATH` (`sandbox_guard` in `lib/session.sh`):

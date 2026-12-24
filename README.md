@@ -93,4 +93,6 @@ One session at a time on the hyprland backend (the headless one has one per chec
 
 0.4.1: `app-check` passes again with Qt 6.12.1: it adds the `export` line that Arch's quickshell, built with Qt 6.12.0, lacks in its `qmldir` files, without which `qmllint` could not import `Quickshell.Hyprland` or `Quickshell.I3`.
 
+0.4.2: the session's sandbox cannot reach your real Omarchy state: `~/.local/state/omarchy/current` is a copy in the sandbox (it was a link to the real folder, so a conf that wrote there wrote to your theme), and absolute symlinks in the copied themes are pointed into the sandbox (docs/how-it-works.md#what-the-sandbox-shares-with-your-real-home); the session no longer inherits `QT_QPA_PLATFORMTHEME`, which crashed Quickshell with Omarchy's qtengine in a sandbox home that has none.
+
 MIT licensed.
